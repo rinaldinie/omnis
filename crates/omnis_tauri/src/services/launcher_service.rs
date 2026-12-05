@@ -138,6 +138,8 @@ impl GameLaunchCoordinator {
         // Spawn background tracking & periodic checkpointing task
         let active_mgr = state.active_game_manager.clone();
         let db = state.db.clone();
+        let discord_rpc = state.discord_rpc.clone();
+        let game_for_rpc = game.clone();
         let app_handle_clone = app_handle.clone();
         let game_id_str = id.to_string();
 
@@ -146,6 +148,8 @@ impl GameLaunchCoordinator {
                 app_handle_clone,
                 active_mgr,
                 db,
+                discord_rpc,
+                game_for_rpc,
                 id,
                 game_id_str,
                 session_id,
@@ -172,6 +176,8 @@ impl GameLaunchCoordinator {
         app_handle: tauri::AppHandle,
         active_mgr: Arc<crate::services::ActiveGameManager>,
         db: Arc<Database>,
+        discord_rpc: Arc<omnis_core::DiscordRpcService>,
+        game: omnis_sdk::Game,
         id: Uuid,
         game_id_str: String,
         session_id: Uuid,
@@ -184,8 +190,11 @@ impl GameLaunchCoordinator {
         let app_for_phase = app_handle.clone();
         let sid_for_phase = session_id_str.clone();
         let gid_for_phase = id.to_string();
+        let rpc_for_phase = discord_rpc.clone();
+        let game_for_phase = game.clone();
+        let rpc_started = Arc::new(AtomicBool::new(false));
 
-        if let Some(outcome) = Self::track_and_reconcile_session(
+        let outcome = Self::track_and_reconcile_session(
             active_mgr,
             db,
             id,
@@ -211,6 +220,14 @@ impl GameLaunchCoordinator {
                             }),
                         );
 
+                        if !rpc_started.swap(true, Ordering::SeqCst) {
+                            let rpc = rpc_for_phase.clone();
+                            let game_snapshot = game_for_phase.clone();
+                            tokio::spawn(async move {
+                                rpc.on_game_started(&game_snapshot, started_at).await;
+                            });
+                        }
+
                         if pid > 0 {
                             tokio::spawn(async move {
                                 omnis_core::launcher::bring_process_to_foreground_async(pid, 8)
@@ -231,8 +248,11 @@ impl GameLaunchCoordinator {
                 }
             }),
         )
-        .await
-        {
+        .await;
+
+        discord_rpc.on_process_terminated(id).await;
+
+        if let Some(outcome) = outcome {
             // Restore window geometry & focus
             let snapshot = outcome.snapshot.unwrap_or(window_snapshot);
             snapshot.restore(&app_handle).await;
@@ -386,6 +406,7 @@ impl GameLaunchCoordinator {
                 Uuid::parse_str(&session.session_id),
                 Uuid::parse_str(&session.game_id),
             ) {
+                state.discord_rpc.on_process_terminated(gid).await;
                 if is_unstarted {
                     let _ = state.db.cancel_play_session(sid, gid);
                 } else {
@@ -397,6 +418,8 @@ impl GameLaunchCoordinator {
                         ended_at,
                     );
                 }
+            } else {
+                state.discord_rpc.clear_presence_now().await;
             }
 
             // Restore window geometry & focus with captured snapshot

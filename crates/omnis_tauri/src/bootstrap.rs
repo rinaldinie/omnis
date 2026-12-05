@@ -201,6 +201,8 @@ impl AppBootstrap {
 
         let active_game_manager = Arc::new(ActiveGameManager::new());
         let achievement_service = Arc::new(AchievementService::new());
+        let discord_settings = omnis_core::load_discord_rpc_settings(&paths.app_dir);
+        let discord_rpc = Arc::new(omnis_core::DiscordRpcService::new(discord_settings));
 
         AppState {
             db,
@@ -218,6 +220,7 @@ impl AppBootstrap {
             minimize_to_tray: Arc::new(AtomicBool::new(true)),
             achievement_service,
             sync_achievements_on_game_exit: Arc::new(AtomicBool::new(true)),
+            discord_rpc,
         }
     }
 
@@ -226,6 +229,7 @@ impl AppBootstrap {
         let state = Self::build_state(app);
 
         let active_mgr = state.active_game_manager.clone();
+        let discord_rpc_reattach = state.discord_rpc.clone();
         let db_ref = state.db.clone();
         let db_steam = state.db.clone();
         let db_backup = state.db.clone();
@@ -239,7 +243,15 @@ impl AppBootstrap {
 
         // Check if an installed game is already running and re-attach session on startup
         tauri::async_runtime::spawn(async move {
-            active_mgr.check_and_reattach(&db_ref).await;
+            if let Some(session) = active_mgr.check_and_reattach(&db_ref).await {
+                if let Ok(gid) = uuid::Uuid::parse_str(&session.game_id) {
+                    if let Ok(Some(game)) = db_ref.get_game_by_id(gid) {
+                        discord_rpc_reattach
+                            .on_game_started(&game, session.started_at)
+                            .await;
+                    }
+                }
+            }
         });
 
         // Sync unrecorded Steam sessions from local gameprocess_log.txt on startup

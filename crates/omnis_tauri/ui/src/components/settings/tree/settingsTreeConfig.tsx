@@ -39,6 +39,7 @@ export type SettingsTab =
   | 'general-window'
   | 'general-appearance'
   | 'general-recent'
+  | 'general-discord'
   | 'general-updates'
   | 'store-steam'
   | 'store-epic'
@@ -129,6 +130,12 @@ export function buildSettingsTree({
           label: t('sidebar.recent', { defaultValue: 'Recent Games' }),
           icon: (c = 'w-4 h-4') => <Clock className={c} />,
           keywords: ['recenti', 'recent', 'giochi recenti', 'tempo', 'slider', 'filtro', 'last played', 'played'],
+        },
+        {
+          id: 'general-discord',
+          label: t('discord_rpc.title', { defaultValue: 'Discord Rich Presence' }),
+          icon: (c = 'w-4 h-4') => <Gamepad2 className={c} />,
+          keywords: ['discord', 'rpc', 'rich presence', 'status', 'stato', 'privacy', 'social', 'ipc'],
         },
         {
           id: 'general-updates',

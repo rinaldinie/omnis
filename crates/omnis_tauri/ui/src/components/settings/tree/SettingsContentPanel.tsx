@@ -3,6 +3,7 @@ import { useTranslation } from '../../../i18n';
 import { FolderArchive } from 'lucide-react';
 import { soundEffects } from '../../../utils/soundEffects';
 import { GeneralSettingsTab } from '../GeneralSettingsTab';
+import { DiscordRpcSettingsTab } from '../DiscordRpcSettingsTab';
 import { StoreAccountsTab } from '../StoreAccountsTab';
 import { EmulatorsSettingsTab } from '../EmulatorsSettingsTab';
 import { MetadataSettingsTab } from '../MetadataSettingsTab';
@@ -39,8 +40,13 @@ export const SettingsContentPanel: React.FC<SettingsContentPanelProps> = ({
 
   return (
     <div className="flex-1 min-h-0 flex flex-col overflow-hidden relative">
+      {/* SECTION: DISCORD RICH PRESENCE */}
+      {activeTab === 'general-discord' && (
+        <DiscordRpcSettingsTab onClose={handleClose} />
+      )}
+
       {/* SECTION: GENERALE */}
-      {activeTab.startsWith('general-') && (
+      {activeTab.startsWith('general-') && activeTab !== 'general-discord' && (
         <GeneralSettingsTab
           soundEnabled={soundEnabled}
           onToggleSound={onToggleSound}

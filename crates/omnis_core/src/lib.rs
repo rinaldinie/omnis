@@ -10,6 +10,7 @@ pub mod os;
 pub mod playnite;
 pub mod search;
 pub mod security;
+pub mod social;
 pub mod theme;
 
 pub use achievements::{
@@ -48,6 +49,11 @@ pub use playnite::{
     PlayniteGameDto, PlayniteImportOptions, PlayniteImportStats, PlayniteImporter,
 };
 pub use security::{MasterKeyStore, OsKeyringStore, SecretVault, VaultError, VaultStatus};
+pub use social::{
+    effective_client_id, is_adult_game, load_discord_rpc_settings, resolve_cover_asset,
+    save_discord_rpc_settings, should_suppress_presence, DiscordPresencePayload, DiscordRpcService,
+    DiscordRpcSettings, DEFAULT_DISCORD_CLIENT_ID,
+};
 pub use theme::{
     parse_and_validate_theme_manifest, validate_theme_css_security, ThemeManifest,
     CURRENT_THEME_API_VERSION,

@@ -140,6 +140,9 @@ fn main() {
             promote_duplicate_copy,
             get_bug_report_context,
             open_github_bug_report,
+            get_discord_rpc_settings,
+            save_discord_rpc_settings,
+            test_discord_rpc_connection,
         ])
         .run(tauri::generate_context!())
         .expect("Errore durante l'esecuzione dell'applicazione Tauri");

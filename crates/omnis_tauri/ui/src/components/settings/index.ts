@@ -1,6 +1,7 @@
 export { SettingsModal } from './SettingsModal';
 export type { SettingsTab } from './SettingsModal';
 export { GeneralSettingsTab } from './GeneralSettingsTab';
+export { DiscordRpcSettingsTab } from './DiscordRpcSettingsTab';
 export { StoreAccountsTab } from './StoreAccountsTab';
 export { MetadataSettingsTab } from './MetadataSettingsTab';
 export type { MetadataSubTab, MetadataSettingsTabProps } from './MetadataSettingsTab';

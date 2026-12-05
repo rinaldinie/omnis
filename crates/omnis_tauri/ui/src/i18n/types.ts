@@ -1792,4 +1792,30 @@ export interface TranslationSchema {
     settings_title: string;
     settings_desc: string;
   };
+  discord_rpc?: {
+    title: string;
+    description: string;
+    enable_label: string;
+    missing_client_id_notice: string;
+    display_group_title: string;
+    display_group_desc: string;
+    show_store_title: string;
+    show_store_desc: string;
+    show_elapsed_title: string;
+    show_elapsed_desc: string;
+    privacy_group_title: string;
+    privacy_group_desc: string;
+    hide_hidden_title: string;
+    hide_hidden_desc: string;
+    hide_adult_title: string;
+    hide_adult_desc: string;
+    excluded_categories_title: string;
+    excluded_categories_desc: string;
+    excluded_placeholder: string;
+    app_group_title: string;
+    app_group_desc: string;
+    client_id_title: string;
+    client_id_desc: string;
+    test_connection: string;
+  };
 }

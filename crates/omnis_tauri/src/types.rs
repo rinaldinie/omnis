@@ -121,6 +121,7 @@ pub struct AppState {
     pub minimize_to_tray: Arc<std::sync::atomic::AtomicBool>,
     pub achievement_service: Arc<crate::services::AchievementService>,
     pub sync_achievements_on_game_exit: Arc<std::sync::atomic::AtomicBool>,
+    pub discord_rpc: Arc<omnis_core::DiscordRpcService>,
 }
 
 fn format_playtime(playtime_seconds: u64) -> String {

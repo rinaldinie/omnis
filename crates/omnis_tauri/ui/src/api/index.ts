@@ -9,6 +9,7 @@ import { achievementsApi } from "./achievements";
 import { playniteApi } from "./playnite";
 import { slotsApi } from "./slots";
 import { bugReportApi } from "./bugReport";
+import { discordApi } from "./discord";
 
 export * from "./client";
 export * from "./events";
@@ -23,6 +24,7 @@ export * from "./themes";
 export * from "./achievements";
 export * from "./playnite";
 export * from "./bugReport";
+export * from "./discord";
 
 export const api = {
   games: gamesApi,
@@ -36,6 +38,7 @@ export const api = {
   playnite: playniteApi,
   slots: slotsApi,
   bugReport: bugReportApi,
+  discord: discordApi,
 };
 
 export default api;
