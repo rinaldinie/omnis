@@ -442,6 +442,13 @@ function GridCardSection({
     () => (useContainerOffset ? sectionRef.current : null),
     [useContainerOffset]
   );
+  const resolveScrollElement = React.useCallback(
+    () =>
+      getScrollElement() ??
+      sectionRef.current?.closest<HTMLElement>("[data-radix-scroll-area-viewport]") ??
+      null,
+    [getScrollElement]
+  );
 
   const virtual = useVirtualWindow({
     itemCount: games.length,
@@ -450,7 +457,7 @@ function GridCardSection({
     overscanRows: 3,
     threshold: 100,
     enabled: true,
-    getScrollElement,
+    getScrollElement: resolveScrollElement,
     getContainerElement: useContainerOffset ? getContainerElement : undefined,
     layoutKey,
   });
@@ -556,22 +563,39 @@ export default function GridView(props: GridViewProps) {
 
   const scrollAreaRef = React.useRef<HTMLDivElement | null>(null);
   const gridContainerRef = React.useRef<HTMLDivElement | null>(null);
-  const [gridColumns, setGridColumns] = React.useState(4);
+  const [gridMetrics, setGridMetrics] = React.useState(() => ({
+    columns: 4,
+    rowHeight: Math.round(gridCardWidth * 1.5 + 56 + 20),
+  }));
 
   React.useEffect(() => {
     const el = gridContainerRef.current;
-    if (!el || filteredGames.length <= 100) return;
-
     const gapPx = 20;
-    const updateColumns = () => {
+    const fallbackRowHeight = Math.round(gridCardWidth * 1.5 + 56 + gapPx);
+    if (!el || filteredGames.length <= 100) {
+      setGridMetrics((prev) =>
+        prev.rowHeight === fallbackRowHeight
+          ? prev
+          : { ...prev, rowHeight: fallbackRowHeight }
+      );
+      return;
+    }
+
+    const updateMetrics = () => {
       if (el.clientWidth <= 0) return;
       const cols = Math.max(1, Math.floor((el.clientWidth + gapPx) / (gridCardWidth + gapPx)));
-      setGridColumns(cols);
+      const actualCardWidth = (el.clientWidth - (cols - 1) * gapPx) / cols;
+      const rowHeight = Math.round(actualCardWidth * 1.5 + 56 + gapPx);
+      setGridMetrics((prev) =>
+        prev.columns === cols && prev.rowHeight === rowHeight
+          ? prev
+          : { columns: cols, rowHeight }
+      );
     };
 
-    updateColumns();
+    updateMetrics();
     if (typeof ResizeObserver === "undefined") return;
-    const observer = new ResizeObserver(updateColumns);
+    const observer = new ResizeObserver(updateMetrics);
     observer.observe(el);
     return () => observer.disconnect();
   }, [filteredGames.length, gridCardWidth]);
@@ -583,14 +607,13 @@ export default function GridView(props: GridViewProps) {
     []
   );
 
-  const estimatedRowHeight = Math.round(gridCardWidth * 1.5 + 56 + 20);
   const layoutKey = React.useMemo(
     () =>
-      `${groupBy}:${filteredGames.length}:${Object.entries(collapsedGroups)
+      `${groupBy}:${filteredGames.length}:${recentGames.length}:${gridCardWidth}:${Object.entries(collapsedGroups)
         .filter(([, v]) => v)
         .map(([k]) => k)
         .join(",")}`,
-    [groupBy, filteredGames.length, collapsedGroups]
+    [groupBy, filteredGames.length, recentGames.length, gridCardWidth, collapsedGroups]
   );
 
   const handleSelectCard = React.useCallback(
@@ -695,10 +718,10 @@ export default function GridView(props: GridViewProps) {
                 <GridCardSection
                   games={groupGames}
                   gridCardWidth={gridCardWidth}
-                  gridColumns={gridColumns}
-                  rowHeight={estimatedRowHeight}
+                  gridColumns={gridMetrics.columns}
+                  rowHeight={gridMetrics.rowHeight}
                   getScrollElement={getGridScrollElement}
-                  useContainerOffset={isGrouped}
+                  useContainerOffset={isGrouped || recentGames.length > 0}
                   layoutKey={layoutKey}
                   activeGame={activeGame}
                   elapsedSeconds={elapsedSeconds}

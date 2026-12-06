@@ -1,7 +1,4 @@
-import { useEffect, useLayoutEffect, useState, useMemo } from "react";
-
-const useIsomorphicLayoutEffect =
-  typeof window !== "undefined" ? useLayoutEffect : useEffect;
+import { useEffect, useState, useMemo } from "react";
 
 export interface VirtualWindowOptions {
   itemCount: number;
@@ -50,61 +47,90 @@ export function useVirtualWindow({
 
   const shouldObserve = enabled && itemCount > threshold && rowHeight > 0 && columns > 0;
 
-  useIsomorphicLayoutEffect(() => {
+  useEffect(() => {
     if (!shouldObserve) {
       setViewportHeight(null);
       setContainerOffsetTop(0);
       return;
     }
 
-    const el = getScrollElement();
-    if (!el) return;
+    let cleanup: (() => void) | null = null;
+    let retryRafId = 0;
+    let cancelled = false;
 
-    const measureOffsetTop = () => {
-      const container = getContainerElement?.();
-      if (!container) return 0;
-      return (
-        container.getBoundingClientRect().top -
-        el.getBoundingClientRect().top +
-        el.scrollTop
-      );
-    };
+    const attach = (el: HTMLElement) => {
+      const measureOffsetTop = () => {
+        const container = getContainerElement?.();
+        if (!container) return 0;
+        return (
+          container.getBoundingClientRect().top -
+          el.getBoundingClientRect().top +
+          el.scrollTop
+        );
+      };
 
-    const updateMetrics = () => {
-      setViewportHeight(el.clientHeight);
-      setScrollTop(el.scrollTop);
-      setContainerOffsetTop(measureOffsetTop());
-    };
-
-    let rafId = 0;
-    const onScroll = () => {
-      if (rafId) return;
-      rafId = requestAnimationFrame(() => {
-        rafId = 0;
+      const updateMetrics = () => {
+        setViewportHeight(el.clientHeight);
         setScrollTop(el.scrollTop);
-        if (getContainerElement) {
-          setContainerOffsetTop(measureOffsetTop());
+        setContainerOffsetTop(measureOffsetTop());
+      };
+
+      let scrollRafId = 0;
+      const onScroll = () => {
+        if (scrollRafId) return;
+        scrollRafId = requestAnimationFrame(() => {
+          scrollRafId = 0;
+          setScrollTop(el.scrollTop);
+          if (getContainerElement) {
+            setContainerOffsetTop(measureOffsetTop());
+          }
+        });
+      };
+
+      updateMetrics();
+      el.addEventListener("scroll", onScroll, { passive: true });
+
+      let observer: ResizeObserver | null = null;
+      if (typeof ResizeObserver !== "undefined") {
+        observer = new ResizeObserver(updateMetrics);
+        observer.observe(el);
+        const container = getContainerElement?.();
+        if (container) {
+          observer.observe(container);
+        }
+      }
+
+      cleanup = () => {
+        el.removeEventListener("scroll", onScroll);
+        observer?.disconnect();
+        if (scrollRafId) cancelAnimationFrame(scrollRafId);
+      };
+    };
+
+    const el = getScrollElement();
+    if (el) {
+      attach(el);
+    } else if (typeof requestAnimationFrame !== "undefined") {
+      // If the scroll container ref mounts asynchronously, retry on the next frame;
+      // if still missing, disable virtualization rather than stranding a static slice.
+      retryRafId = requestAnimationFrame(() => {
+        retryRafId = 0;
+        if (cancelled) return;
+        const retryEl = getScrollElement();
+        if (retryEl) {
+          attach(retryEl);
+        } else {
+          setViewportHeight(0);
         }
       });
-    };
-
-    updateMetrics();
-    el.addEventListener("scroll", onScroll, { passive: true });
-
-    let observer: ResizeObserver | null = null;
-    if (typeof ResizeObserver !== "undefined") {
-      observer = new ResizeObserver(updateMetrics);
-      observer.observe(el);
-      const container = getContainerElement?.();
-      if (container) {
-        observer.observe(container);
-      }
+    } else {
+      setViewportHeight(0);
     }
 
     return () => {
-      el.removeEventListener("scroll", onScroll);
-      observer?.disconnect();
-      if (rafId) cancelAnimationFrame(rafId);
+      cancelled = true;
+      if (retryRafId) cancelAnimationFrame(retryRafId);
+      cleanup?.();
     };
   }, [shouldObserve, getScrollElement, getContainerElement, layoutKey]);
 

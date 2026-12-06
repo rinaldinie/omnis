@@ -381,6 +381,91 @@ describe("Library & Dashboard Views", () => {
     }
   });
 
+  it("loads lower GridView posters when scrolling down past the initial virtual window", async () => {
+    const manyGames: GameDto[] = Array.from({ length: 240 }, (_, idx) => ({
+      ...sampleGame,
+      id: `grid-scroll-${idx}`,
+      title: `Scrollable Game ${String(idx).padStart(3, "0")}`,
+      library: "steam",
+    }));
+
+    const origClientHeight = Object.getOwnPropertyDescriptor(
+      HTMLElement.prototype,
+      "clientHeight"
+    );
+    const origClientWidth = Object.getOwnPropertyDescriptor(
+      HTMLElement.prototype,
+      "clientWidth"
+    );
+    const origRaf = globalThis.requestAnimationFrame;
+    Object.defineProperty(HTMLElement.prototype, "clientHeight", {
+      configurable: true,
+      get: () => 600,
+    });
+    Object.defineProperty(HTMLElement.prototype, "clientWidth", {
+      configurable: true,
+      get: () => 900,
+    });
+    globalThis.requestAnimationFrame = ((cb: FrameRequestCallback) => {
+      cb(0);
+      return 1;
+    }) as typeof requestAnimationFrame;
+
+    try {
+      render(
+        <I18nProvider initialLocale="en">
+          <GridView
+            filteredGames={manyGames}
+            groupedGames={{ All: manyGames }}
+            groupBy="none"
+            collapsedGroups={{}}
+            toggleGroup={vi.fn()}
+            gridCardWidth={180}
+            selectedGame={manyGames[0]}
+            setSelectedGame={vi.fn()}
+            setViewMode={vi.fn()}
+            handleOpenContextMenu={vi.fn()}
+            handleLaunch={vi.fn()}
+            setGameToEdit={vi.fn()}
+            setShowEditorModal={vi.fn()}
+            activeGame={null}
+            elapsedSeconds={0}
+            formatDuration={(s) => `${s}s`}
+            handleKillRunningGame={vi.fn()}
+          />
+        </I18nProvider>
+      );
+
+      // Initially virtualized: first card rendered, far-down card not rendered yet
+      expect(screen.getByRole("button", { name: "Scrollable Game 000" })).toBeTruthy();
+      expect(screen.queryByRole("button", { name: "Scrollable Game 160" })).toBeNull();
+
+      const viewport = document.querySelector<HTMLElement>(
+        "[data-radix-scroll-area-viewport]"
+      );
+      expect(viewport).not.toBeNull();
+
+      // Scroll down to row ~40 (game ~160 with 4 columns, ~380px per row)
+      act(() => {
+        viewport!.scrollTop = 15200;
+        fireEvent.scroll(viewport!);
+      });
+
+      await waitFor(() => {
+        expect(screen.getByRole("button", { name: "Scrollable Game 160" })).toBeTruthy();
+      });
+      expect(screen.queryByRole("button", { name: "Scrollable Game 000" })).toBeNull();
+    } finally {
+      globalThis.requestAnimationFrame = origRaf;
+      if (origClientHeight) {
+        Object.defineProperty(HTMLElement.prototype, "clientHeight", origClientHeight);
+      }
+      if (origClientWidth) {
+        Object.defineProperty(HTMLElement.prototype, "clientWidth", origClientWidth);
+      }
+    }
+  });
+
   it("virtualizes ListViewTable from the initial render when scroll viewport has height", () => {
     const manyGames: GameDto[] = Array.from({ length: 200 }, (_, idx) => ({
       ...sampleGame,
