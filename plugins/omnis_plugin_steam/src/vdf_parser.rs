@@ -116,23 +116,94 @@ pub fn extract_quoted_value(line: &str, index: usize) -> Option<String> {
     quotes.into_iter().nth(index).map(|s| s.to_string())
 }
 
+/// Resolve a Steam root directory from an optional user-configured path (directory or `steam.exe`)
+/// falling back to automatic OS detection.
+pub fn resolve_steam_root(custom_path: Option<&Path>) -> Option<PathBuf> {
+    if let Some(raw) = custom_path {
+        let trimmed = raw.to_string_lossy().trim().to_string();
+        if !trimmed.is_empty() {
+            let p = PathBuf::from(&trimmed);
+            let dir = if p.is_file() {
+                p.parent().map(|parent| parent.to_path_buf())
+            } else {
+                Some(p)
+            };
+            if let Some(d) = dir {
+                if d.exists() {
+                    return Some(d);
+                }
+            }
+        }
+    }
+    detect_steam_installation()
+}
+
+fn path_dedup_key(path: &Path) -> String {
+    let resolved = path.canonicalize().unwrap_or_else(|_| path.to_path_buf());
+    let s = resolved.to_string_lossy();
+    #[cfg(windows)]
+    {
+        s.replace('/', "\\").to_ascii_lowercase()
+    }
+    #[cfg(not(windows))]
+    {
+        s.into_owned()
+    }
+}
+
+fn push_unique_library_folder(
+    folders: &mut Vec<PathBuf>,
+    seen: &mut std::collections::HashSet<String>,
+    candidate: PathBuf,
+) {
+    if candidate.exists() {
+        let key = path_dedup_key(&candidate);
+        if seen.insert(key) {
+            folders.push(candidate);
+        }
+    }
+}
+
 /// Find all Steam library folders across all drives by reading libraryfolders.vdf
 pub fn discover_library_folders(steam_root: &Path) -> Vec<PathBuf> {
     let mut folders = Vec::new();
+    let mut seen = std::collections::HashSet::new();
+
     let root_steamapps = steam_root.join("steamapps");
     if root_steamapps.exists() {
-        folders.push(root_steamapps);
-    } else {
-        folders.push(steam_root.to_path_buf());
+        push_unique_library_folder(&mut folders, &mut seen, root_steamapps);
+    } else if steam_root.exists() {
+        push_unique_library_folder(&mut folders, &mut seen, steam_root.to_path_buf());
     }
 
-    let vdf_path = steam_root.join("steamapps").join("libraryfolders.vdf");
-    if let Ok(content) = fs::read_to_string(&vdf_path) {
-        for line in content.lines() {
-            let trimmed = line.trim();
-            // Modern Steam format: "path" "/path/to/library"
-            if trimmed.starts_with("\"path\"") {
-                if let Some(path_str) = extract_quoted_value(trimmed, 1) {
+    let vdf_candidates = [
+        steam_root.join("steamapps").join("libraryfolders.vdf"),
+        steam_root.join("config").join("libraryfolders.vdf"),
+    ];
+
+    for vdf_path in vdf_candidates {
+        if let Ok(content) = fs::read_to_string(&vdf_path) {
+            for line in content.lines() {
+                let trimmed = line.trim();
+                let first_key = extract_quoted_value(trimmed, 0);
+                // Modern Steam format: "path" "/path/to/library"
+                let maybe_path = if first_key
+                    .as_deref()
+                    .is_some_and(|k| k.eq_ignore_ascii_case("path"))
+                {
+                    extract_quoted_value(trimmed, 1)
+                }
+                // Legacy Steam format: "1" "D:\\SteamLibrary"
+                else if first_key
+                    .as_deref()
+                    .is_some_and(|k| !k.is_empty() && k.chars().all(|c| c.is_ascii_digit()))
+                {
+                    extract_quoted_value(trimmed, 1)
+                } else {
+                    None
+                };
+
+                if let Some(path_str) = maybe_path {
                     let clean = path_str.replace("\\\\", "\\");
                     let p = PathBuf::from(clean);
                     let steamapps_path = if p.join("steamapps").exists() {
@@ -140,25 +211,7 @@ pub fn discover_library_folders(steam_root: &Path) -> Vec<PathBuf> {
                     } else {
                         p
                     };
-                    if steamapps_path.exists() && !folders.contains(&steamapps_path) {
-                        folders.push(steamapps_path);
-                    }
-                }
-            }
-            // Legacy Steam format: "1" "D:\\SteamLibrary"
-            else if trimmed.starts_with('"') {
-                let parts: Vec<&str> = trimmed.split('"').filter(|s| !s.is_empty()).collect();
-                if parts.len() >= 2 && parts[0].chars().all(|c| c.is_ascii_digit()) {
-                    let clean = parts[1].replace("\\\\", "\\");
-                    let p = PathBuf::from(clean);
-                    let steamapps_path = if p.join("steamapps").exists() {
-                        p.join("steamapps")
-                    } else {
-                        p
-                    };
-                    if steamapps_path.exists() && !folders.contains(&steamapps_path) {
-                        folders.push(steamapps_path);
-                    }
+                    push_unique_library_folder(&mut folders, &mut seen, steamapps_path);
                 }
             }
         }
@@ -247,24 +300,52 @@ pub fn parse_appmanifest(
     let mut state_flags: u32 = 4;
     let mut size_on_disk: u64 = 0;
 
+    let mut depth: usize = 0;
+
     for line in content.lines() {
         let trimmed = line.trim();
-        if trimmed.starts_with("\"appid\"") {
-            appid = extract_quoted_value(trimmed, 1);
-        } else if trimmed.starts_with("\"name\"") {
-            name = extract_quoted_value(trimmed, 1);
-        } else if trimmed.starts_with("\"installdir\"") {
-            installdir = extract_quoted_value(trimmed, 1);
-        } else if trimmed.starts_with("\"LastPlayed\"") {
-            last_played = extract_quoted_value(trimmed, 1).and_then(|s| s.parse::<i64>().ok());
-        } else if trimmed.starts_with("\"StateFlags\"") {
-            if let Some(s) = extract_quoted_value(trimmed, 1).and_then(|s| s.parse::<u32>().ok()) {
-                state_flags = s;
+        if trimmed == "{" {
+            depth += 1;
+            continue;
+        }
+        if trimmed == "}" {
+            depth = depth.saturating_sub(1);
+            continue;
+        }
+        // Only read top-level AppState fields (depth 1, or 0 for partial test snippets)
+        if depth > 1 {
+            continue;
+        }
+
+        let key = extract_quoted_value(trimmed, 0);
+        match key.as_deref() {
+            Some(k) if k.eq_ignore_ascii_case("appid") => {
+                appid = extract_quoted_value(trimmed, 1);
             }
-        } else if trimmed.starts_with("\"SizeOnDisk\"") {
-            if let Some(s) = extract_quoted_value(trimmed, 1).and_then(|s| s.parse::<u64>().ok()) {
-                size_on_disk = s;
+            Some(k) if k.eq_ignore_ascii_case("name") => {
+                name = extract_quoted_value(trimmed, 1);
             }
+            Some(k) if k.eq_ignore_ascii_case("installdir") => {
+                installdir = extract_quoted_value(trimmed, 1);
+            }
+            Some(k) if k.eq_ignore_ascii_case("LastPlayed") => {
+                last_played = extract_quoted_value(trimmed, 1).and_then(|s| s.parse::<i64>().ok());
+            }
+            Some(k) if k.eq_ignore_ascii_case("StateFlags") => {
+                if let Some(s) =
+                    extract_quoted_value(trimmed, 1).and_then(|s| s.parse::<u32>().ok())
+                {
+                    state_flags = s;
+                }
+            }
+            Some(k) if k.eq_ignore_ascii_case("SizeOnDisk") => {
+                if let Some(s) =
+                    extract_quoted_value(trimmed, 1).and_then(|s| s.parse::<u64>().ok())
+                {
+                    size_on_disk = s;
+                }
+            }
+            _ => {}
         }
     }
 
@@ -276,8 +357,8 @@ pub fn parse_appmanifest(
 
         let full_install_dir = installdir.map(|dir| steamapps_dir.join("common").join(dir));
 
-        // Playnite validation: game is installed if StateFlags has bit 4 (StateFullyInstalled)
-        let has_flag = (state_flags & 4) == 4 || (state_flags & 6) != 0;
+        // Playnite validation: game is installed only when StateFullyInstalled (bit 4) is set
+        let has_flag = (state_flags & 4) == 4;
         let dir_exists = full_install_dir
             .as_ref()
             .map(|p| p.exists())
@@ -323,23 +404,14 @@ pub fn parse_appmanifest(
             install_dir: full_install_dir,
             is_installed,
             play_action: Some(LaunchConfiguration {
-                executable: if cfg!(windows) {
-                    "cmd.exe".to_string()
+                executable: if is_installed {
+                    format!("steam://rungameid/{}", id)
                 } else {
-                    "xdg-open".to_string()
+                    format!("steam://install/{}", id)
                 },
-                arguments: if cfg!(windows) {
-                    vec![
-                        "/c".to_string(),
-                        "start".to_string(),
-                        "".to_string(),
-                        format!("steam://rungameid/{}", id),
-                    ]
-                } else {
-                    vec![format!("steam://rungameid/{}", id)]
-                },
+                arguments: vec![],
                 working_dir: None,
-                tracking_mode: ProcessTrackingMode::KernelJobObject,
+                tracking_mode: ProcessTrackingMode::ProcessName("steam.exe".to_string()),
             }),
             playtime_seconds: 0,
             play_count: 0,
@@ -354,7 +426,7 @@ pub fn parse_appmanifest(
 
 /// Scan all manifest files across all discovered library folders with playtime & artwork enrichment
 pub fn scan_installed_games(steam_root: &Path) -> Vec<DiscoveredGame> {
-    let mut games = Vec::new();
+    let mut games_by_id: HashMap<String, DiscoveredGame> = HashMap::new();
     let library_folders = discover_library_folders(steam_root);
     let playtime_map = scan_user_playtime(steam_root);
 
@@ -383,7 +455,13 @@ pub fn scan_installed_games(steam_root: &Path) -> Vec<DiscoveredGame> {
                                         game.last_activity = *last_act;
                                     }
                                 }
-                                games.push(game);
+                                let replace = match games_by_id.get(&game.external_id) {
+                                    None => true,
+                                    Some(existing) => game.is_installed && !existing.is_installed,
+                                };
+                                if replace {
+                                    games_by_id.insert(game.external_id.clone(), game);
+                                }
                             }
                         }
                     }
@@ -392,7 +470,7 @@ pub fn scan_installed_games(steam_root: &Path) -> Vec<DiscoveredGame> {
         }
     }
 
-    games
+    games_by_id.into_values().collect()
 }
 
 #[cfg(test)]
@@ -447,5 +525,61 @@ mod tests {
             game.install_dir,
             Some(dummy_dir.join("common").join("dota 2 beta"))
         );
+        assert_eq!(
+            game.play_action.as_ref().map(|a| a.executable.as_str()),
+            Some("steam://rungameid/570")
+        );
+    }
+
+    #[test]
+    fn test_parse_appmanifest_downloading_state_is_not_installed() {
+        let manifest = r#"
+"AppState"
+{
+	"appid"		"1245620"
+	"name"		"ELDEN RING"
+	"StateFlags"		"1026"
+	"installdir"		"ELDEN RING"
+	"SizeOnDisk"		"1024"
+}
+"#;
+        let dummy_dir = Path::new("C:\\Steam\\steamapps");
+        let game = parse_appmanifest(manifest, dummy_dir, None).expect("Failed to parse manifest");
+        assert!(!game.is_installed);
+        assert_eq!(
+            game.play_action.as_ref().map(|a| a.executable.as_str()),
+            Some("steam://install/1245620")
+        );
+    }
+
+    #[test]
+    fn test_discover_library_folders_deduplicates_and_reads_config_vdf() {
+        let root = std::env::temp_dir().join(format!("omnis_steam_vdf_{}", std::process::id()));
+        let _ = fs::remove_dir_all(&root);
+        let root_steamapps = root.join("steamapps");
+        let config_dir = root.join("config");
+        let extra_lib = root.join("extra_lib").join("steamapps");
+        fs::create_dir_all(&root_steamapps).unwrap();
+        fs::create_dir_all(&config_dir).unwrap();
+        fs::create_dir_all(&extra_lib).unwrap();
+
+        let root_escaped = root.to_string_lossy().replace('\\', "\\\\");
+        let extra_escaped = root
+            .join("extra_lib")
+            .to_string_lossy()
+            .replace('\\', "\\\\");
+
+        // Write libraryfolders.vdf with root repeated (different casing on Windows) and an extra library
+        let vdf = format!(
+            "\"libraryfolders\"\n{{\n\t\"0\"\n\t{{\n\t\t\"path\"\t\t\"{}\"\n\t}}\n\t\"1\"\n\t{{\n\t\t\"path\"\t\t\"{}\"\n\t}}\n}}\n",
+            root_escaped.to_uppercase(),
+            extra_escaped
+        );
+        fs::write(config_dir.join("libraryfolders.vdf"), vdf).unwrap();
+
+        let folders = discover_library_folders(&root);
+        assert_eq!(folders.len(), 2);
+
+        let _ = fs::remove_dir_all(&root);
     }
 }

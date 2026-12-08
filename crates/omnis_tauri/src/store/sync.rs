@@ -100,9 +100,25 @@ impl StoreAccountManager {
         );
 
         // 4. Merge locally discovered/installed games
-        if let Ok(local_games) = plugin.scan().await {
-            Self::merge_local_and_remote_catalogs(&mut games, local_games);
+        let mut local_games = plugin.scan().await.unwrap_or_default();
+        if store_id == "steam" {
+            if let Ok(settings) = self.get_integration_settings("steam") {
+                if let Some(ref custom_path) = settings.custom_client_path {
+                    if let Some(steam_root) =
+                        omnis_plugin_steam::vdf_parser::resolve_steam_root(Some(
+                            std::path::Path::new(custom_path),
+                        ))
+                    {
+                        let custom_scanned =
+                            omnis_plugin_steam::vdf_parser::scan_installed_games(&steam_root);
+                        if !custom_scanned.is_empty() {
+                            local_games = custom_scanned;
+                        }
+                    }
+                }
+            }
         }
+        Self::merge_local_and_remote_catalogs(&mut games, local_games);
 
         Self::emit_sync_progress(
             app_handle,
@@ -265,7 +281,7 @@ impl StoreAccountManager {
     }
 
     /// Seamlessly reconciles remote cloud games with locally detected installations
-    fn merge_local_and_remote_catalogs(
+    pub(crate) fn merge_local_and_remote_catalogs(
         remote_games: &mut Vec<DiscoveredGame>,
         local_games: Vec<DiscoveredGame>,
     ) {
@@ -280,26 +296,33 @@ impl StoreAccountManager {
 
         for game in remote_games.iter_mut() {
             if let Some(mut local) = local_map.remove(&game.external_id) {
-                local.playtime_seconds = local.playtime_seconds.max(game.playtime_seconds);
-                if local.cover_image_path.is_none() {
-                    local.cover_image_path = game.cover_image_path.clone();
-                }
-                if local.background_image_path.is_none() {
-                    local.background_image_path = game.background_image_path.clone();
-                }
-                local.last_activity = match (local.last_activity, game.last_activity) {
+                let merged_last_activity = match (local.last_activity, game.last_activity) {
                     (Some(l), Some(r)) => Some(l.max(r)),
                     (Some(l), None) => Some(l),
                     (None, Some(r)) => Some(r),
                     (None, None) => None,
                 };
-                local.is_installed = true;
-                *game = local;
+                if local.is_installed {
+                    local.playtime_seconds = local.playtime_seconds.max(game.playtime_seconds);
+                    if local.cover_image_path.is_none() {
+                        local.cover_image_path = game.cover_image_path.clone();
+                    }
+                    if local.background_image_path.is_none() {
+                        local.background_image_path = game.background_image_path.clone();
+                    }
+                    local.last_activity = merged_last_activity;
+                    *game = local;
+                } else {
+                    game.playtime_seconds = game.playtime_seconds.max(local.playtime_seconds);
+                    game.last_activity = merged_last_activity;
+                }
             }
         }
 
         for (_, local) in local_map {
-            remote_games.push(local);
+            if local.is_installed {
+                remote_games.push(local);
+            }
         }
     }
 

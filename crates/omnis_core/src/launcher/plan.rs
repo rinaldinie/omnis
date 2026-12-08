@@ -267,17 +267,137 @@ pub fn validate_store_uri(uri: &str) -> Result<(), String> {
     Ok(())
 }
 
-/// Validates that a store URI conforms to authorized scheme whitelist and contains no malicious command injection characters, then opens it via the OS protocol handler.
-pub fn validate_and_open_store_uri(uri: &str) -> Result<(), String> {
-    validate_store_uri(uri)?;
+/// Opens an already-validated protocol URI via the OS shell handler without invoking a command shell.
+#[cfg(windows)]
+pub fn open_protocol_uri_in_os(uri: &str) -> Result<(), String> {
+    use std::os::windows::ffi::OsStrExt;
+    use windows::core::PCWSTR;
+    use windows::Win32::Foundation::{HWND, S_FALSE, S_OK};
+    use windows::Win32::System::Com::{
+        CoInitializeEx, CoUninitialize, COINIT_APARTMENTTHREADED, COINIT_DISABLE_OLE1DDE,
+    };
+    use windows::Win32::UI::Shell::ShellExecuteW;
+    use windows::Win32::UI::WindowsAndMessaging::SW_SHOWNORMAL;
 
-    #[cfg(windows)]
-    {
-        std::process::Command::new("rundll32.exe")
-            .args(["url.dll,FileProtocolHandler", uri])
-            .spawn()
-            .map_err(|e| format!("Impossibile aprire il protocollo: {}", e))?;
+    struct ComGuard(bool);
+    impl Drop for ComGuard {
+        fn drop(&mut self) {
+            if self.0 {
+                unsafe { CoUninitialize() };
+            }
+        }
     }
+
+    let init_res = unsafe { CoInitializeEx(None, COINIT_APARTMENTTHREADED | COINIT_DISABLE_OLE1DDE) };
+    let _com_guard = ComGuard(init_res == S_OK || init_res == S_FALSE);
+
+    let open_wide: Vec<u16> = std::ffi::OsStr::new("open\0").encode_wide().collect();
+    let uri_wide: Vec<u16> = std::ffi::OsStr::new(uri)
+        .encode_wide()
+        .chain(std::iter::once(0))
+        .collect();
+
+    let hinst = unsafe {
+        ShellExecuteW(
+            HWND::default(),
+            PCWSTR(open_wide.as_ptr()),
+            PCWSTR(uri_wide.as_ptr()),
+            PCWSTR::null(),
+            PCWSTR::null(),
+            SW_SHOWNORMAL,
+        )
+    };
+
+    let code = hinst.0 as isize;
+    if code > 32 {
+        return Ok(());
+    }
+
+    // Fallback for Steam if the steam:// registry protocol association is missing or broken
+    if uri.starts_with("steam://") {
+        if let Some(steam_exe) = find_steam_executable_windows() {
+            if std::process::Command::new(&steam_exe).arg(uri).spawn().is_ok() {
+                return Ok(());
+            }
+        }
+    }
+
+    Err(format!(
+        "Impossibile aprire il protocollo (codice ShellExecute: {})",
+        code
+    ))
+}
+
+#[cfg(windows)]
+fn find_steam_executable_windows() -> Option<std::path::PathBuf> {
+    use windows::core::PCWSTR;
+    use windows::Win32::System::Registry::{
+        RegCloseKey, RegOpenKeyExW, RegQueryValueExW, HKEY, HKEY_CURRENT_USER,
+        HKEY_LOCAL_MACHINE, KEY_READ, REG_SZ, REG_VALUE_TYPE,
+    };
+
+    unsafe fn read_reg_sz(root: HKEY, subkey: &str, value_name: &str) -> Option<String> {
+        let mut hkey = HKEY::default();
+        let subkey_w: Vec<u16> = subkey.encode_utf16().chain(std::iter::once(0)).collect();
+        if RegOpenKeyExW(root, PCWSTR(subkey_w.as_ptr()), 0, KEY_READ, &mut hkey).is_err() {
+            return None;
+        }
+        let val_w: Vec<u16> = value_name.encode_utf16().chain(std::iter::once(0)).collect();
+        let mut val_type = REG_VALUE_TYPE::default();
+        let mut buf = [0u16; 1024];
+        let mut data_len = (buf.len() * 2) as u32;
+        let res = RegQueryValueExW(
+            hkey,
+            PCWSTR(val_w.as_ptr()),
+            None,
+            Some(&mut val_type),
+            Some(buf.as_mut_ptr() as *mut u8),
+            Some(&mut data_len),
+        );
+        let _ = RegCloseKey(hkey);
+        if res.is_ok() && val_type == REG_SZ && data_len >= 2 {
+            let u16_len = (data_len as usize) / 2;
+            let end = buf[..u16_len]
+                .iter()
+                .position(|&c| c == 0)
+                .unwrap_or(u16_len);
+            let s = String::from_utf16_lossy(&buf[..end]);
+            if !s.trim().is_empty() {
+                return Some(s);
+            }
+        }
+        None
+    }
+
+    unsafe {
+        if let Some(exe) = read_reg_sz(HKEY_CURRENT_USER, "Software\\Valve\\Steam", "SteamExe") {
+            let p = std::path::PathBuf::from(exe.replace('/', "\\"));
+            if p.exists() {
+                return Some(p);
+            }
+        }
+        for (root, subkey, val) in [
+            (HKEY_CURRENT_USER, "Software\\Valve\\Steam", "SteamPath"),
+            (HKEY_LOCAL_MACHINE, "SOFTWARE\\Valve\\Steam", "InstallPath"),
+            (
+                HKEY_LOCAL_MACHINE,
+                "SOFTWARE\\WOW6432Node\\Valve\\Steam",
+                "InstallPath",
+            ),
+        ] {
+            if let Some(dir) = read_reg_sz(root, subkey, val) {
+                let exe = std::path::PathBuf::from(dir.replace('/', "\\")).join("steam.exe");
+                if exe.exists() {
+                    return Some(exe);
+                }
+            }
+        }
+    }
+    None
+}
+
+#[cfg(not(windows))]
+pub fn open_protocol_uri_in_os(uri: &str) -> Result<(), String> {
     #[cfg(target_os = "macos")]
     {
         std::process::Command::new("open")
@@ -285,15 +405,20 @@ pub fn validate_and_open_store_uri(uri: &str) -> Result<(), String> {
             .spawn()
             .map_err(|e| format!("Impossibile aprire il protocollo: {}", e))?;
     }
-    #[cfg(not(any(windows, target_os = "macos")))]
+    #[cfg(not(target_os = "macos"))]
     {
         std::process::Command::new("xdg-open")
             .arg(uri)
             .spawn()
             .map_err(|e| format!("Impossibile aprire il protocollo: {}", e))?;
     }
-
     Ok(())
+}
+
+/// Validates that a store URI conforms to authorized scheme whitelist and contains no malicious command injection characters, then opens it via the OS protocol handler.
+pub fn validate_and_open_store_uri(uri: &str) -> Result<(), String> {
+    validate_store_uri(uri)?;
+    open_protocol_uri_in_os(uri)
 }
 
 #[cfg(test)]

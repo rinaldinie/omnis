@@ -26,6 +26,22 @@ impl ProcessTracker {
             return Self::spawn_protocol_uri(&config.executable).await;
         }
 
+        // Route synthesized rundll32 FileProtocolHandler URIs through ShellExecuteW on Windows,
+        // because url.dll,FileProtocolHandler silently fails on custom protocol schemes like steam://.
+        if config
+            .executable
+            .to_ascii_lowercase()
+            .ends_with("rundll32.exe")
+            && config
+                .arguments
+                .iter()
+                .any(|a| a.eq_ignore_ascii_case("url.dll,FileProtocolHandler"))
+        {
+            if let Some(uri) = config.arguments.iter().find(|a| is_launch_uri(a)) {
+                return Self::spawn_protocol_uri(uri).await;
+            }
+        }
+
         let mut cmd = Command::new(&config.executable);
         let mut args = config.arguments.clone();
         if cfg!(windows) {
@@ -94,29 +110,11 @@ impl ProcessTracker {
             )));
         }
 
-        #[cfg(windows)]
-        let mut cmd = {
-            // url.dll,FileProtocolHandler dispatches without going through a shell, so the URI is
-            // never re-parsed for metacharacters
-            let mut command = Command::new("rundll32.exe");
-            command.args(["url.dll,FileProtocolHandler", uri]);
-            command
-        };
-        #[cfg(target_os = "macos")]
-        let mut cmd = {
-            let mut command = Command::new("open");
-            command.arg(uri);
-            command
-        };
-        #[cfg(not(any(windows, target_os = "macos")))]
-        let mut cmd = {
-            let mut command = Command::new("xdg-open");
-            command.arg(uri);
-            command
-        };
-
-        let mut child = cmd.spawn()?;
-        let _ = child.wait().await;
+        let uri_owned = uri.to_string();
+        tokio::task::spawn_blocking(move || super::open_protocol_uri_in_os(&uri_owned))
+            .await
+            .map_err(|e| LaunchError::MonitoringFailed(e.to_string()))?
+            .map_err(LaunchError::InvalidPath)?;
         Ok(())
     }
 

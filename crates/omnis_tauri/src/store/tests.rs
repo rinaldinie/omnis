@@ -407,3 +407,108 @@ async fn test_get_valid_session_auto_refresh() {
     let valid_again = manager.get_valid_session("mock_oauth").await.unwrap().unwrap();
     assert_eq!(valid_again.access_token, "refreshed_refresh_token_abc");
 }
+
+#[test]
+fn test_merge_local_and_remote_catalogs_respects_is_installed() {
+    use omnis_sdk::{DiscoveredGame, LaunchConfiguration, ProcessTrackingMode};
+
+    let mut remote = vec![
+        DiscoveredGame {
+            library_id: "steam".to_string(),
+            external_id: "440".to_string(),
+            title: "Team Fortress 2".to_string(),
+            install_dir: None,
+            is_installed: false,
+            play_action: Some(LaunchConfiguration {
+                executable: "steam://install/440".to_string(),
+                arguments: vec![],
+                working_dir: None,
+                tracking_mode: ProcessTrackingMode::ProcessName("steam.exe".to_string()),
+            }),
+            playtime_seconds: 100,
+            play_count: 0,
+            last_activity: None,
+            cover_image_path: Some("https://cdn.example.com/440.jpg".to_string()),
+            background_image_path: None,
+        },
+        DiscoveredGame {
+            library_id: "steam".to_string(),
+            external_id: "730".to_string(),
+            title: "Counter-Strike 2".to_string(),
+            install_dir: None,
+            is_installed: false,
+            play_action: Some(LaunchConfiguration {
+                executable: "steam://install/730".to_string(),
+                arguments: vec![],
+                working_dir: None,
+                tracking_mode: ProcessTrackingMode::ProcessName("steam.exe".to_string()),
+            }),
+            playtime_seconds: 200,
+            play_count: 0,
+            last_activity: None,
+            cover_image_path: None,
+            background_image_path: None,
+        },
+    ];
+
+    let local = vec![
+        DiscoveredGame {
+            library_id: "steam".to_string(),
+            external_id: "440".to_string(),
+            title: "Team Fortress 2".to_string(),
+            install_dir: Some(std::path::PathBuf::from("C:\\Steam\\common\\TF2")),
+            is_installed: true,
+            play_action: Some(LaunchConfiguration {
+                executable: "steam://rungameid/440".to_string(),
+                arguments: vec![],
+                working_dir: None,
+                tracking_mode: ProcessTrackingMode::ProcessName("steam.exe".to_string()),
+            }),
+            playtime_seconds: 50,
+            play_count: 0,
+            last_activity: None,
+            cover_image_path: None,
+            background_image_path: None,
+        },
+        // Uninstalled / still-downloading local manifest must NOT be forced to is_installed = true
+        DiscoveredGame {
+            library_id: "steam".to_string(),
+            external_id: "730".to_string(),
+            title: "Counter-Strike 2".to_string(),
+            install_dir: Some(std::path::PathBuf::from("C:\\Steam\\common\\CS2")),
+            is_installed: false,
+            play_action: Some(LaunchConfiguration {
+                executable: "steam://install/730".to_string(),
+                arguments: vec![],
+                working_dir: None,
+                tracking_mode: ProcessTrackingMode::ProcessName("steam.exe".to_string()),
+            }),
+            playtime_seconds: 0,
+            play_count: 0,
+            last_activity: None,
+            cover_image_path: None,
+            background_image_path: None,
+        },
+    ];
+
+    StoreAccountManager::merge_local_and_remote_catalogs(&mut remote, local);
+
+    let tf2 = remote.iter().find(|g| g.external_id == "440").unwrap();
+    assert!(tf2.is_installed);
+    assert_eq!(tf2.playtime_seconds, 100);
+    assert_eq!(
+        tf2.cover_image_path.as_deref(),
+        Some("https://cdn.example.com/440.jpg")
+    );
+    assert_eq!(
+        tf2.play_action.as_ref().map(|a| a.executable.as_str()),
+        Some("steam://rungameid/440")
+    );
+
+    let cs2 = remote.iter().find(|g| g.external_id == "730").unwrap();
+    assert!(!cs2.is_installed);
+    assert_eq!(
+        cs2.play_action.as_ref().map(|a| a.executable.as_str()),
+        Some("steam://install/730")
+    );
+}

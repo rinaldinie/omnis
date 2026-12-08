@@ -167,22 +167,6 @@ impl StorePlatformDispatcher {
         if !is_allowed {
             return Err("Schema URI del negozio non supportato o non consentito".to_string());
         }
-
-        #[cfg(windows)]
-        {
-            let _ = std::process::Command::new("rundll32.exe")
-                .args(["url.dll,FileProtocolHandler", uri])
-                .spawn();
-        }
-        #[cfg(target_os = "macos")]
-        {
-            let _ = std::process::Command::new("open").arg(uri).spawn();
-        }
-        #[cfg(target_os = "linux")]
-        {
-            let _ = std::process::Command::new("xdg-open").arg(uri).spawn();
-        }
-
-        Ok(())
+        omnis_core::launcher::validate_and_open_store_uri(uri)
     }
 }

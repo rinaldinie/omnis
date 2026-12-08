@@ -95,7 +95,12 @@ impl GameLaunchCoordinator {
         if !is_installed && game.use_library_integration && has_store_integration(&game.library_id)
         {
             let install_uri = build_install_uri(&game.library_id, &game.external_id);
-            validate_and_open_store_uri(&install_uri)?;
+            tokio::task::spawn_blocking(move || validate_and_open_store_uri(&install_uri))
+                .await
+                .map_err(|e| e.to_string())??;
+            if game.library_id.eq_ignore_ascii_case("steam") {
+                state.steam_watch_notify.notify_one();
+            }
             return Ok(0);
         }
 

@@ -214,6 +214,7 @@ impl AppBootstrap {
         let achievement_service = Arc::new(AchievementService::new());
         let discord_settings = omnis_core::load_discord_rpc_settings(&paths.app_dir);
         let discord_rpc = Arc::new(omnis_core::DiscordRpcService::new(discord_settings));
+        let steam_watch_notify = Arc::new(tokio::sync::Notify::new());
 
         AppState {
             db,
@@ -233,6 +234,7 @@ impl AppBootstrap {
             sync_achievements_on_game_exit: Arc::new(AtomicBool::new(true)),
             discord_rpc,
             save_backup_service,
+            steam_watch_notify,
         }
     }
 
@@ -247,11 +249,24 @@ impl AppBootstrap {
         let db_backup = state.db.clone();
         let app_dir_backup = state.app_dir.clone();
         let sync_on_exit = state.sync_achievements_on_game_exit.clone();
+        let db_steam_watch = state.db.clone();
+        let store_mgr_steam_watch = state.store_account_manager.clone();
+        let media_scope_steam_watch = state.media_scope.clone();
+        let steam_watch_notify = state.steam_watch_notify.clone();
 
         app.manage(state);
 
         // Spawn automated background backup scheduler
         crate::services::spawn_backup_scheduler(db_backup, app_dir_backup, app.handle().clone());
+
+        // Spawn lightweight local Steam manifest watcher (detects games installed/uninstalled via Steam)
+        crate::services::spawn_steam_install_watcher(
+            app.handle().clone(),
+            db_steam_watch,
+            store_mgr_steam_watch,
+            media_scope_steam_watch,
+            steam_watch_notify,
+        );
 
         // Check if an installed game is already running and re-attach session on startup
         tauri::async_runtime::spawn(async move {
@@ -388,6 +403,10 @@ impl AppBootstrap {
                     api.prevent_close();
                     let _ = window.hide();
                 }
+            }
+            tauri::WindowEvent::Focused(true) => {
+                let state = window.state::<AppState>();
+                state.steam_watch_notify.notify_one();
             }
             tauri::WindowEvent::ScaleFactorChanged { .. }
                 if window.is_fullscreen().unwrap_or(false) =>
