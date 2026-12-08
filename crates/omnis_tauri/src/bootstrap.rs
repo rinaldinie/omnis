@@ -13,6 +13,7 @@ use omnis_plugin_amazon::AmazonGamesPlugin;
 use omnis_plugin_emulators::EmulatorsPlugin;
 use omnis_plugin_epic::EpicLibraryPlugin;
 use omnis_plugin_gog::GogCloudPlugin;
+use omnis_plugin_save_backup::{SaveBackupPlugin, SaveBackupService};
 use omnis_plugin_steam::SteamPlugin;
 use omnis_plugin_xbox::XboxCloudPlugin;
 use omnis_sdk::constants::{events, storage};
@@ -112,6 +113,7 @@ impl AppBootstrap {
         plugins_dir: &Path,
         db: Arc<Database>,
         store_plugins: &BuiltinStorePlugins,
+        save_backup_service: SaveBackupService,
     ) -> (
         Arc<PluginHost>,
         Arc<MetadataDownloader>,
@@ -127,6 +129,7 @@ impl AppBootstrap {
             EmulatorsPlugin::new()
                 .with_data_dir(plugins_dir.join(omnis_plugin_emulators::PLUGIN_ID)),
         ));
+        host.register_plugin(Box::new(SaveBackupPlugin::new(save_backup_service)));
 
         let downloader = Arc::new(MetadataDownloader::new());
 
@@ -174,8 +177,16 @@ impl AppBootstrap {
         let paths = Self::init_directories(tauri_fallback);
         let db = Self::init_database(&paths.app_dir);
         let store_plugins = BuiltinStorePlugins::new();
-        let (host, downloader) =
-            Self::init_plugins(&paths.plugins_dir, db.clone(), &store_plugins);
+        let save_backup_service = SaveBackupService::new(
+            paths.plugins_dir.join(omnis_plugin_save_backup::PLUGIN_ID),
+            paths.app_dir.join(storage::SAVE_BACKUPS_DIR),
+        );
+        let (host, downloader) = Self::init_plugins(
+            &paths.plugins_dir,
+            db.clone(),
+            &store_plugins,
+            save_backup_service.clone(),
+        );
         let store_account_manager =
             Self::init_store_accounts(&paths.app_dir, db.clone(), &store_plugins);
 
@@ -221,6 +232,7 @@ impl AppBootstrap {
             achievement_service,
             sync_achievements_on_game_exit: Arc::new(AtomicBool::new(true)),
             discord_rpc,
+            save_backup_service,
         }
     }
 
@@ -323,17 +335,23 @@ impl AppBootstrap {
         app.listen(events::GAME_STOPPED, move |event| {
             tray::update_tray_menu(&h3);
 
-            if sync_on_exit.load(std::sync::atomic::Ordering::SeqCst) {
-                let game_id = serde_json::from_str::<serde_json::Value>(event.payload())
-                    .ok()
-                    .and_then(|v| v.get("game_id")?.as_str().map(str::to_owned))
-                    .and_then(|id| uuid::Uuid::parse_str(&id).ok());
-                if let Some(game_id) = game_id {
+            let game_id = serde_json::from_str::<serde_json::Value>(event.payload())
+                .ok()
+                .and_then(|v| v.get("game_id")?.as_str().map(str::to_owned))
+                .and_then(|id| uuid::Uuid::parse_str(&id).ok());
+
+            if let Some(game_id) = game_id {
+                if sync_on_exit.load(std::sync::atomic::Ordering::SeqCst) {
                     tauri::async_runtime::spawn(crate::services::run_post_session_sync(
                         h3.clone(),
                         game_id,
                     ));
                 }
+
+                tauri::async_runtime::spawn(crate::services::run_post_session_save_backup(
+                    h3.clone(),
+                    game_id,
+                ));
             }
         });
 

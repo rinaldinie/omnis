@@ -7,6 +7,7 @@ export { MetadataSettingsTab } from './MetadataSettingsTab';
 export type { MetadataSubTab, MetadataSettingsTabProps } from './MetadataSettingsTab';
 export { BackupSettingsTab } from './BackupSettingsTab';
 export type { BackupSubSection } from './BackupSettingsTab';
+export { SaveBackupSettingsTab } from './SaveBackupSettingsTab';
 export { DuplicateHiderSettingsTab } from './DuplicateHiderSettingsTab';
 export type { DuplicateHiderSubTab, DuplicateHiderSettingsTabProps } from './DuplicateHiderSettingsTab';
 export * from './backup/ManualBackupSection';

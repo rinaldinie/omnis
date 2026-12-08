@@ -11,6 +11,7 @@ members = [
     "plugins/omnis_plugin_xbox",
     "plugins/omnis_plugin_amazon",
     "plugins/omnis_plugin_emulators",
+    "plugins/omnis_plugin_save_backup",
 ]
 
 [workspace.package]
@@ -31,6 +32,7 @@ omnis_plugin_gog = { path = "plugins/omnis_plugin_gog" }
 omnis_plugin_xbox = { path = "plugins/omnis_plugin_xbox" }
 omnis_plugin_amazon = { path = "plugins/omnis_plugin_amazon" }
 omnis_plugin_emulators = { path = "plugins/omnis_plugin_emulators" }
+omnis_plugin_save_backup = { path = "plugins/omnis_plugin_save_backup" }
 
 # --- Shared third-party dependencies ---
 serde = { version = "1.0", features = ["derive"] }

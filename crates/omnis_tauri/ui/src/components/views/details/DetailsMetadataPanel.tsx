@@ -11,6 +11,7 @@ import { GameDto, TranslateFn, isGamePlayable } from "../../../types";
 import { Slot } from "../../common/Slot";
 import { GameAchievementsGallery } from "../../achievements";
 import GameStatisticsCard from "../../stats/GameStatisticsCard";
+import { GameSaveBackupCard } from "./GameSaveBackupCard";
 import { StoreIcon } from "../../common/StoreBadge";
 import { getCompletionStatusInfo, getGenreFilterTarget, isGenreFilterActive } from "./helpers";
 import { useTranslation } from "../../../i18n";
@@ -309,6 +310,9 @@ export const DetailsMetadataPanel: React.FC<DetailsMetadataPanelProps> = ({
 
       {/* Game Statistics & Session Analytics */}
       <GameStatisticsCard game={selectedGame} />
+
+      {/* Game Save Backup & Restore (Ludusavi Plugin) */}
+      <GameSaveBackupCard game={selectedGame} />
 
       {/* Card 3: Key Features (Playnite Parity) */}
       <Card className="p-6 rounded-xl bg-white/[0.02] border-white/[0.06] space-y-3 shadow-none">

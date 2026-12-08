@@ -23,6 +23,9 @@ export const TAURI_EVENTS = {
   ACHIEVEMENT_SYNC_PROGRESS: "achievement-sync-progress",
   ACHIEVEMENTS_UPDATED: "achievements-updated",
 
+  // Save Backup (Ludusavi)
+  SAVE_BACKUP_COMPLETED: "save-backup-completed",
+
   // Cloud Store Integration
   STORE_SYNC_PROGRESS: "store-sync-progress",
   STORE_ACCOUNT_CONNECTED: "store-account-connected",

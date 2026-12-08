@@ -28,4 +28,8 @@ describe("TAURI_EVENTS constants", () => {
   it("defines playnite import events", () => {
     expect(TAURI_EVENTS.PLAYNITE_IMPORT_PROGRESS).toBe("playnite://import-progress");
   });
+
+  it("defines save backup events matching omnis_sdk", () => {
+    expect(TAURI_EVENTS.SAVE_BACKUP_COMPLETED).toBe("save-backup-completed");
+  });
 });

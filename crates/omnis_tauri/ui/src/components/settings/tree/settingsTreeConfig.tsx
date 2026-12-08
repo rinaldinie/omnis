@@ -21,6 +21,7 @@ import {
   Image as ImageIcon,
   Award,
   Gamepad2,
+  Save,
 } from 'lucide-react';
 import { STORE_LIST } from '../StoreAccountsTab';
 import { ActionTooltip } from '@/components/ui/tooltip';
@@ -65,6 +66,7 @@ export type SettingsTab =
   | 'backup-manual'
   | 'backup-schedule'
   | 'backup-restore'
+  | 'backup-saves'
   | 'backup-playnite';
 
 export interface TreeItem {
@@ -353,6 +355,12 @@ export function buildSettingsTree({
           label: t('backup_settings.restore_card_title', { defaultValue: 'Restore from File (.zip)' }),
           icon: (c = 'w-4 h-4') => <RotateCcw className={c} />,
           keywords: ['ripristina', 'restore', 'carica', 'recupera', 'sostituisci', 'importa', 'archivio', 'recover'],
+        },
+        {
+          id: 'backup-saves',
+          label: t('save_backup.nav_label', { defaultValue: 'Save Backups (Ludusavi)' }),
+          icon: (c = 'w-4 h-4') => <Save className={c} />,
+          keywords: ['salvataggi', 'saves', 'savegames', 'ludusavi', 'pcgamingwiki', 'backup', 'ripristino', 'restore', 'auto'],
         },
         {
           id: 'backup-playnite',

@@ -122,6 +122,7 @@ pub struct AppState {
     pub achievement_service: Arc<crate::services::AchievementService>,
     pub sync_achievements_on_game_exit: Arc<std::sync::atomic::AtomicBool>,
     pub discord_rpc: Arc<omnis_core::DiscordRpcService>,
+    pub save_backup_service: omnis_plugin_save_backup::SaveBackupService,
 }
 
 fn format_playtime(playtime_seconds: u64) -> String {

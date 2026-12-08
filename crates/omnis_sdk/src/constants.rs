@@ -42,6 +42,8 @@ pub mod events {
     pub const ACHIEVEMENT_SYNC_PROGRESS: &str = "achievement-sync-progress";
     /// Emitted when the stored achievements of a single game have been refreshed
     pub const ACHIEVEMENTS_UPDATED: &str = "achievements-updated";
+    /// Emitted when a background or post-session save backup completes or fails
+    pub const SAVE_BACKUP_COMPLETED: &str = "save-backup-completed";
 }
 
 /// Standard file and directory names across Omnis storage
@@ -54,5 +56,6 @@ pub mod storage {
     pub const THEMES_DIR: &str = "themes";
     pub const TRAILERS_DIR: &str = "trailers";
     pub const ACHIEVEMENTS_DIR: &str = "achievements";
+    pub const SAVE_BACKUPS_DIR: &str = "save_backups";
     pub const LOGS_DIR: &str = "logs";
 }

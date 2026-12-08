@@ -33,6 +33,7 @@ omnis_plugin_gog.workspace = true
 omnis_plugin_xbox.workspace = true
 omnis_plugin_amazon.workspace = true
 omnis_plugin_emulators.workspace = true
+omnis_plugin_save_backup.workspace = true
 keyring.workspace = true
 url.workspace = true
 base64.workspace = true

@@ -143,6 +143,18 @@ fn main() {
             get_discord_rpc_settings,
             save_discord_rpc_settings,
             test_discord_rpc_connection,
+            get_save_backup_status,
+            save_save_backup_settings,
+            pick_save_backup_dir,
+            update_save_backup_manifest,
+            preview_game_save_backup,
+            backup_game_saves,
+            list_game_save_backups,
+            preview_game_save_restore,
+            restore_game_saves,
+            preview_library_save_backup,
+            backup_library_saves,
+            open_save_backup_folder,
         ])
         .run(tauri::generate_context!())
         .expect("Errore durante l'esecuzione dell'applicazione Tauri");

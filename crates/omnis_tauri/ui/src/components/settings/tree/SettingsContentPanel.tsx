@@ -9,6 +9,7 @@ import { EmulatorsSettingsTab } from '../EmulatorsSettingsTab';
 import { MetadataSettingsTab } from '../MetadataSettingsTab';
 import { AchievementsSettingsTab } from '../../achievements';
 import { BackupSettingsTab } from '../BackupSettingsTab';
+import { SaveBackupSettingsTab } from '../SaveBackupSettingsTab';
 import { DuplicateHiderSettingsTab } from '../DuplicateHiderSettingsTab';
 import { SettingsTab } from './settingsTreeConfig';
 import { Button } from '@/components/ui/button';
@@ -185,6 +186,11 @@ export const SettingsContentPanel: React.FC<SettingsContentPanelProps> = ({
             }}
           />
         </ScrollArea>
+      )}
+
+      {/* SECTION: DATI & BACKUP - SALVATAGGI GIOCHI (LUDUSAVI) */}
+      {activeTab === 'backup-saves' && (
+        <SaveBackupSettingsTab onClose={handleClose} />
       )}
 
       {/* SECTION: DATI & BACKUP - PLAYNITE IMPORT */}

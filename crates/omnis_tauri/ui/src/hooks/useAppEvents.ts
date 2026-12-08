@@ -403,6 +403,33 @@ export function useAppEvents({
           }
         });
         if (uAch) unlistenFns.push(uAch);
+
+        const uSaveBackup = await listenTauri<{
+          game_id: string;
+          game_title: string;
+          status: "backed_up" | "unchanged" | "error";
+          file_count: number;
+          total_bytes: number;
+          error?: string;
+        }>(TAURI_EVENTS.SAVE_BACKUP_COMPLETED, (payload) => {
+          if (payload.status === "backed_up") {
+            latestRef.current.setStatusMessage(
+              latestRef.current.statusText("save_backup.auto_backup_toast_done", {
+                title: payload.game_title,
+                files: payload.file_count,
+                defaultValue: `Saved ${payload.file_count} save files for ${payload.game_title}`,
+              })
+            );
+          } else if (payload.status === "error") {
+            latestRef.current.setStatusMessage(
+              latestRef.current.statusText("save_backup.auto_backup_toast_error", {
+                title: payload.game_title,
+                defaultValue: `Save backup failed for ${payload.game_title}`,
+              })
+            );
+          }
+        });
+        if (uSaveBackup) unlistenFns.push(uSaveBackup);
       } catch (e) {
         console.warn("Failed to register app listeners:", e);
       }
