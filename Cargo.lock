@@ -3574,7 +3574,7 @@ dependencies = [
 
 [[package]]
 name = "omnis_cli"
-version = "0.31.1"
+version = "0.32.0"
 dependencies = [
  "chrono",
  "clap",
@@ -3594,7 +3594,7 @@ dependencies = [
 
 [[package]]
 name = "omnis_core"
-version = "0.31.1"
+version = "0.32.0"
 dependencies = [
  "aes-gcm",
  "async-trait",
@@ -3628,7 +3628,7 @@ dependencies = [
 
 [[package]]
 name = "omnis_plugin_amazon"
-version = "0.31.1"
+version = "0.32.0"
 dependencies = [
  "async-trait",
  "base64 0.22.1",
@@ -3650,7 +3650,7 @@ dependencies = [
 
 [[package]]
 name = "omnis_plugin_emulators"
-version = "0.31.1"
+version = "0.32.0"
 dependencies = [
  "aes",
  "async-trait",
@@ -3665,7 +3665,7 @@ dependencies = [
 
 [[package]]
 name = "omnis_plugin_epic"
-version = "0.31.1"
+version = "0.32.0"
 dependencies = [
  "async-trait",
  "chrono",
@@ -3681,7 +3681,7 @@ dependencies = [
 
 [[package]]
 name = "omnis_plugin_gog"
-version = "0.31.1"
+version = "0.32.0"
 dependencies = [
  "async-trait",
  "chrono",
@@ -3698,7 +3698,7 @@ dependencies = [
 
 [[package]]
 name = "omnis_plugin_save_backup"
-version = "0.31.1"
+version = "0.32.0"
 dependencies = [
  "async-trait",
  "chrono",
@@ -3713,7 +3713,7 @@ dependencies = [
 
 [[package]]
 name = "omnis_plugin_steam"
-version = "0.31.1"
+version = "0.32.0"
 dependencies = [
  "async-trait",
  "chrono",
@@ -3730,7 +3730,7 @@ dependencies = [
 
 [[package]]
 name = "omnis_plugin_xbox"
-version = "0.31.1"
+version = "0.32.0"
 dependencies = [
  "async-trait",
  "chrono",
@@ -3746,7 +3746,7 @@ dependencies = [
 
 [[package]]
 name = "omnis_sdk"
-version = "0.31.1"
+version = "0.32.0"
 dependencies = [
  "async-trait",
  "chrono",
@@ -3758,7 +3758,7 @@ dependencies = [
 
 [[package]]
 name = "omnis_tauri"
-version = "0.31.1"
+version = "0.32.0"
 dependencies = [
  "async-trait",
  "base64 0.22.1",
