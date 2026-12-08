@@ -187,17 +187,12 @@ pub fn discover_library_folders(steam_root: &Path) -> Vec<PathBuf> {
                 let trimmed = line.trim();
                 let first_key = extract_quoted_value(trimmed, 0);
                 // Modern Steam format: "path" "/path/to/library"
-                let maybe_path = if first_key
-                    .as_deref()
-                    .is_some_and(|k| k.eq_ignore_ascii_case("path"))
-                {
-                    extract_quoted_value(trimmed, 1)
-                }
                 // Legacy Steam format: "1" "D:\\SteamLibrary"
-                else if first_key
-                    .as_deref()
-                    .is_some_and(|k| !k.is_empty() && k.chars().all(|c| c.is_ascii_digit()))
-                {
+                let is_library_path_key = first_key.as_deref().is_some_and(|k| {
+                    k.eq_ignore_ascii_case("path")
+                        || (!k.is_empty() && k.chars().all(|c| c.is_ascii_digit()))
+                });
+                let maybe_path = if is_library_path_key {
                     extract_quoted_value(trimmed, 1)
                 } else {
                     None

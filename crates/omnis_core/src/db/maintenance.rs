@@ -864,7 +864,7 @@ mod tests {
         let changed = db
             .reconcile_local_installations(
                 "steam",
-                &[local_installed.clone()],
+                std::slice::from_ref(&local_installed),
                 std::slice::from_ref(&steamapps),
                 true,
             )
