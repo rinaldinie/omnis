@@ -137,7 +137,7 @@ describe("Library & Dashboard Views", () => {
       );
 
       expect(await screen.findByText("30.0%")).toBeTruthy();
-      const yearSelect = screen.getByRole("combobox");
+      const yearSelect = screen.getByRole("combobox", { name: "Select year" });
       expect(yearSelect.textContent).toContain("2026");
     } finally {
       statsSpy.mockRestore();
