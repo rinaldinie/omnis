@@ -1462,6 +1462,25 @@ export interface TranslationSchema {
     view_game_in_library: string;
     and_more_sessions: string;
     select_year: string;
+    daily_activity_title: string;
+    daily_view_chart: string;
+    daily_view_list: string;
+    all_months: string;
+    select_month: string;
+    prev_month: string;
+    next_month: string;
+    sort_date_desc: string;
+    sort_date_asc: string;
+    sort_duration_desc: string;
+    show_empty_days: string;
+    no_activity_in_period: string;
+    daily_average: string;
+    month_total: string;
+    games_played_count: string;
+    game_played_singular: string;
+    expand_day: string;
+    collapse_day: string;
+    select_day_hint: string;
   };
   duplicate_hider?: {
     group_title: string;

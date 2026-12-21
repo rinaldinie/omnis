@@ -2,6 +2,7 @@ import React, { useEffect, useMemo, useState } from "react";
 import { api } from "../../api";
 import { GlobalStatsDto } from "../../types";
 import ActivityHeatmapCalendar from "../stats/ActivityHeatmapCalendar";
+import DailyActivityBreakdown from "../stats/DailyActivityBreakdown";
 import DistributionBar from "../stats/DistributionBar";
 import QuickStatsCards from "../stats/QuickStatsCards";
 import BacklogProgressCard from "../stats/BacklogProgressCard";
@@ -307,6 +308,13 @@ export default function StatisticsDashboardView({
 
           {/* Section 1: Heatmap Activity */}
           <ActivityHeatmapCalendar
+            activityData={stats.activity_heatmap}
+            year={selectedYear}
+            onSelectGame={onSelectGame}
+          />
+
+          {/* Section 1b: Daily Activity Breakdown (Chart & Day-by-Day List) */}
+          <DailyActivityBreakdown
             activityData={stats.activity_heatmap}
             year={selectedYear}
             onSelectGame={onSelectGame}
